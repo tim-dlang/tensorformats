@@ -243,7 +243,7 @@ class AbstractTensorReader(NextReader : StorageReader) : TensorReader
 
     ulong currentPosOrig() @safe
     {
-        return reader.currentPos;
+        return reader.currentPosOrig;
     }
 
     const(ubyte)[] read(size_t length, ReadFlags flags) @safe

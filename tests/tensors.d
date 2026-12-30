@@ -1,9 +1,13 @@
 import std.algorithm;
 import std.array;
+import std.bitmanip : nativeToLittleEndian;
 import std.complex;
 import std.conv;
+import std.exception : assertThrown;
+import std.math : isNaN;
 import std.meta;
 import std.stdio;
+import tensorformats.safetensors;
 import tensorformats.storage;
 import tensorformats.tensorreader;
 import tensorformats.types;
@@ -413,5 +417,41 @@ unittest
         addExpected("gpt_neox.layers.0.post_attention_layernorm.weight", [4]);
 
         checkTensorsVariantsGzip(filename, expected);
+    }
+}
+
+unittest
+{
+    enum header = `{"x":{"dtype":"U8","shape":[1],"data_offsets":[0,1]}}`;
+    const data = nativeToLittleEndian(cast(ulong) header.length)
+        ~ cast(const(ubyte)[]) header ~ [ubyte(42)];
+
+    foreach (smallBuffers; [false, true])
+    {
+        auto storage = new MemoryStorage(data);
+        auto reader = readTensors(storage, smallBuffers);
+        assert(reader.readNextBuffer());
+        assert(reader.currentPos == 0);
+        assert(storage.currentPos == 8 + header.length);
+        assert(reader.currentPosOrig == storage.currentPos);
+
+        assert(reader.read(1, ReadFlags.none) == [42]);
+        assert(reader.currentPosOrig == storage.currentPos);
+    }
+
+    foreach (filename; ["tests/data/tensors/tensor-single.pt", "tests/data/tensors/ints.gguf"])
+    {
+        foreach (smallBuffers; [false, true])
+        {
+            auto storage = new FileStorage(filename);
+            scope (exit) storage.close();
+            auto reader = readTensors(storage, smallBuffers);
+            while (reader.readNextBuffer())
+            {
+                assert(reader.currentPosOrig == storage.currentPos);
+                reader.read(cast(size_t) reader.bufferSize(), ReadFlags.none);
+                assert(reader.currentPosOrig == storage.currentPos);
+            }
+        }
     }
 }
