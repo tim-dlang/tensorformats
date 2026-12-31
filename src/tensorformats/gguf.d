@@ -5,6 +5,7 @@
 //          https://www.boost.org/LICENSE_1_0.txt)
 
 module tensorformats.gguf;
+import core.checkedint : addu, mulu;
 import std.algorithm;
 import std.exception;
 import std.range;
@@ -151,8 +152,16 @@ class GGUFReader : AbstractTensorReader!StorageReader
 
         size = 0;
         foreach (tensor; tensors)
-            if (tensor.offsetStart + tensor.sizeBytes > size)
-                size = tensor.offsetStart + tensor.sizeBytes;
+        {
+            bool overflow = false;
+            ulong end = addu(tensor.offsetStart, tensor.sizeBytes, overflow);
+            enforce!TensorReaderException(!overflow, "Tensor offset overflow");
+            if (end > size)
+                size = end;
+        }
+        bool overflow = false;
+        addu(offset, size, overflow);
+        enforce!TensorReaderException(!overflow, "Tensor data offset overflow");
     }
 
     private const(char)[] readString() @safe
@@ -223,16 +232,24 @@ class GGUFReader : AbstractTensorReader!StorageReader
         tensor.name = name.idup;
         tensor.offsetStart = offset;
         tensor.type = convertGgufType(cast(GgmlType) type);
-        tensor.sizeBytes = valueTypeSizeof(tensor.type);
-        foreach (i; 0 .. dim)
-            tensor.sizeBytes *= shape[i];
+        bool overflow = false;
         ulong[] stride = new ulong[dim];
+        ulong numElements = 1;
         if (shape.length)
         {
             stride[$ - 1] = 1;
             foreach_reverse (i; 0 .. dim - 1)
-                stride[i] = stride[i + 1] * shape[i + 1];
+            {
+                stride[i] = mulu(stride[i + 1], shape[i + 1], overflow);
+                enforce!TensorReaderException(!overflow, "Tensor stride overflow");
+            }
+            numElements = mulu(stride[0], shape[0], overflow);
+            enforce!TensorReaderException(!overflow, "Tensor element count overflow");
         }
+        tensor.sizeBytes = mulu(numElements, valueTypeSizeof(tensor.type), overflow);
+        enforce!TensorReaderException(!overflow, "Tensor size overflow");
+        addu(tensor.offsetStart, tensor.sizeBytes, overflow);
+        enforce!TensorReaderException(!overflow, "Tensor offset overflow");
         tensor.shape = shape;
         tensor.stride = stride;
         tensors ~= tensor;

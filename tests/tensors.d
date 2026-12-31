@@ -547,3 +547,32 @@ unittest
     assert(reader.readNextBuffer());
     assert(reader.tensorsInBuffer.length == 2);
 }
+
+unittest
+{
+    ubyte[] makeGguf(const(ulong)[] ggufDims, uint ggmlType, ulong tensorOffset)
+    {
+        auto data = cast(ubyte[]) "GGUF".dup;
+        data ~= nativeToLittleEndian(3u);      // version
+        data ~= nativeToLittleEndian(1UL);     // tensor count
+        data ~= nativeToLittleEndian(0UL);     // metadata count
+        data ~= nativeToLittleEndian(1UL) ~ cast(const(ubyte)[]) "x";
+        data ~= nativeToLittleEndian(cast(uint) ggufDims.length);
+        foreach (d; ggufDims)
+            data ~= nativeToLittleEndian(d);
+        data ~= nativeToLittleEndian(ggmlType);
+        data ~= nativeToLittleEndian(tensorOffset);
+        while (data.length % 32)
+            data ~= ubyte(0);
+        return data;
+    }
+
+    // 2^62 F32 elements -> 2^64 bytes wraps ulong to 0
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage(makeGguf([1UL << 62], 0u, 0UL))));
+    // Shape product overflows ulong (I8 = 24)
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage(makeGguf([1UL << 32, 1UL << 32], 24u, 0UL))));
+    // Stride product overflows ulong
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage(makeGguf([1UL << 32, 1UL << 32, 2UL], 24u, 0UL))));
+    // offsetStart + sizeBytes overflows ulong
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage(makeGguf([1UL], 0u, ulong.max))));
+}
