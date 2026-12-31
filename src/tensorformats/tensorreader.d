@@ -324,7 +324,14 @@ TensorReader readTensors(StorageReader reader, bool smallBuffers = true) @safe
     import tensorformats.safetensors;
     import tensorformats.zip;
 
-    const ubyte[] data = reader.read(12, ReadFlags.temporary | ReadFlags.peek);
+    const(ubyte)[] data;
+    while (data.length < 12)
+    {
+        size_t prevLen = data.length;
+        data = reader.read(12, ReadFlags.temporary | ReadFlags.peek | ReadFlags.allowPartial | ReadFlags.allowEmpty);
+        if (data.length == prevLen)
+            break;
+    }
     static immutable ubyte[] ggufPrefix = ['G', 'G', 'U', 'F'];
     static immutable ubyte[] zipPrefix = ['P', 'K', 0x03, 0x04];
     TensorReader r;

@@ -455,3 +455,22 @@ unittest
         }
     }
 }
+
+unittest
+{
+    // Valid 10-byte Safetensors file: 8-byte header length (2) + "{}"
+    immutable ubyte[] validShort = [2, 0, 0, 0, 0, 0, 0, 0, '{', '}'];
+    foreach (smallBuffers; [false, true])
+    {
+        auto reader = readTensors(new MemoryStorage(validShort), smallBuffers);
+        assert(reader.readAllTensorInfos().length == 0);
+    }
+
+    // Incomplete 9-byte Safetensors file must still be rejected
+    immutable ubyte[] truncated = [2, 0, 0, 0, 0, 0, 0, 0, '{'];
+    assertThrown!StorageException(readTensors(new MemoryStorage(truncated)));
+
+    // Empty or too-short unrecognized inputs throw TensorReaderException
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage([])));
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage([1, 2, 3])));
+}
