@@ -474,3 +474,44 @@ unittest
     assertThrown!TensorReaderException(readTensors(new MemoryStorage([])));
     assertThrown!TensorReaderException(readTensors(new MemoryStorage([1, 2, 3])));
 }
+
+unittest
+{
+    immutable headers = [
+        `{"a":{"dtype":"U8","shape":[0],"data_offsets":[0,0]},"b":{"dtype":"U8","shape":[1],"data_offsets":[0,1]}}`,
+        `{"a":{"dtype":"U8","shape":[1],"data_offsets":[0,1]},"b":{"dtype":"U8","shape":[0],"data_offsets":[0,0]}}`
+    ];
+    foreach (header; headers)
+    {
+        const data = nativeToLittleEndian(cast(ulong) header.length)
+            ~ cast(const(ubyte)[]) header ~ [ubyte(42)];
+        foreach (smallBuffers; [false, true])
+        {
+            auto reader = readTensors(new MemoryStorage(data), smallBuffers);
+            size_t seenTensors;
+            while (reader.readNextBuffer())
+            {
+                auto buf = reader.read(cast(size_t) reader.bufferSize(), ReadFlags.none);
+                foreach (tensor; reader.tensorsInBuffer)
+                {
+                    seenTensors++;
+                    if (tensor.shape == [0])
+                        assert(tensor.sizeBytes == 0);
+                    else
+                    {
+                        assert(tensor.shape == [1]);
+                        assert(tensor.sizeBytes == 1);
+                        assert(buf[cast(size_t) tensor.offsetStart] == 42);
+                    }
+                }
+            }
+            assert(seenTensors == 2);
+        }
+    }
+
+    // Real overlaps must still be rejected
+    enum overlapHeader = `{"a":{"dtype":"U8","shape":[1],"data_offsets":[0,1]},"b":{"dtype":"U8","shape":[2],"data_offsets":[0,2]}}`;
+    const overlapData = nativeToLittleEndian(cast(ulong) overlapHeader.length)
+        ~ cast(const(ubyte)[]) overlapHeader ~ [ubyte(1), ubyte(2)];
+    assertThrown!TensorReaderException(readTensors(new MemoryStorage(overlapData)));
+}

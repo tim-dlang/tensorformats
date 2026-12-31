@@ -86,7 +86,7 @@ private TensorInfo[] readTensorInfos(StorageReader reader, ref ulong offset) @sa
         tensor.stride = stride;
         tensors ~= tensor;
     }
-    tensors.sort!((a, b) => a.offsetStart < b.offsetStart);
+    tensors.sort!((a, b) => a.offsetStart < b.offsetStart || (a.offsetStart == b.offsetStart && a.sizeBytes < b.sizeBytes));
     ulong lastEnd = 0;
     foreach (ref tensor; tensors)
     {

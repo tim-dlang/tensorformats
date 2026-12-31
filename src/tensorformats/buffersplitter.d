@@ -41,7 +41,7 @@ class BufferSplitter : AbstractTensorReader!TensorReader
         if (reader.readNextBuffer())
         {
             TensorInfo[] tensors = reader.tensorsInBuffer.dup;
-            tensors.sort!((a, b) => a.offsetStart < b.offsetStart);
+            tensors.sort!((a, b) => a.offsetStart < b.offsetStart || (a.offsetStart == b.offsetStart && a.sizeBytes < b.sizeBytes));
             buffers = [];
 
             for (size_t i = 0; i < tensors.length; )
