@@ -515,3 +515,35 @@ unittest
         ~ cast(const(ubyte)[]) overlapHeader ~ [ubyte(1), ubyte(2)];
     assertThrown!TensorReaderException(readTensors(new MemoryStorage(overlapData)));
 }
+
+unittest
+{
+    immutable badHeaders = [
+        // Too few bytes for shape
+        `{"x":{"dtype":"U8","shape":[2],"data_offsets":[0,1]}}`,
+        // Too many bytes for shape
+        `{"x":{"dtype":"U8","shape":[1],"data_offsets":[0,2]}}`,
+        // Scalar with wrong byte count
+        `{"x":{"dtype":"F32","shape":[],"data_offsets":[0,0]}}`,
+        // Zero-sized tensor with nonzero byte count
+        `{"x":{"dtype":"F32","shape":[0],"data_offsets":[0,4]}}`,
+        // Element count * elemSize wraps ulong to 0
+        `{"x":{"dtype":"F32","shape":[4611686018427387904],"data_offsets":[0,0]}}`,
+        // Shape product wraps ulong to 0
+        `{"x":{"dtype":"U8","shape":[4294967296,4294967296],"data_offsets":[0,0]}}`,
+    ];
+    foreach (header; badHeaders)
+    {
+        const data = nativeToLittleEndian(cast(ulong) header.length)
+            ~ cast(const(ubyte)[]) header ~ [ubyte(1), ubyte(2), ubyte(3), ubyte(4)];
+        assertThrown!TensorReaderException(readTensors(new MemoryStorage(data)));
+    }
+
+    // Valid scalar and multi-dim zero-sized tensors are still accepted
+    enum okHeader = `{"s":{"dtype":"U8","shape":[],"data_offsets":[0,1]},"z":{"dtype":"F32","shape":[2,0,3],"data_offsets":[1,1]}}`;
+    const okData = nativeToLittleEndian(cast(ulong) okHeader.length)
+        ~ cast(const(ubyte)[]) okHeader ~ [ubyte(7)];
+    auto reader = readTensors(new MemoryStorage(okData), false);
+    assert(reader.readNextBuffer());
+    assert(reader.tensorsInBuffer.length == 2);
+}

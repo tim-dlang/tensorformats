@@ -5,6 +5,7 @@
 //          https://www.boost.org/LICENSE_1_0.txt)
 
 module tensorformats.safetensors;
+import core.checkedint : addu, mulu;
 import std.algorithm;
 import std.exception;
 import std.json;
@@ -77,11 +78,26 @@ private TensorInfo[] readTensorInfos(StorageReader reader, ref ulong offset) @sa
         tensor.type = convertSafetensorsType(value["dtype"].str);
         tensor.shape = value["shape"].arrayNoRef.map!(x => x.jsonToUlong).array;
         ulong[] stride = new ulong[tensor.shape.length];
+        bool overflow = false;
+        ulong numElements = 1;
         if (tensor.shape.length)
         {
             stride[$ - 1] = 1;
             foreach_reverse (i; 0 .. tensor.shape.length - 1)
-                stride[i] = stride[i + 1] * tensor.shape[i + 1];
+            {
+                stride[i] = mulu(stride[i + 1], tensor.shape[i + 1], overflow);
+                enforce!TensorReaderException(!overflow, "Tensor stride overflow");
+            }
+            numElements = mulu(stride[0], tensor.shape[0], overflow);
+            enforce!TensorReaderException(!overflow, "Tensor element count overflow");
+        }
+        const elemSize = valueTypeSizeof(tensor.type);
+        if (elemSize > 0)
+        {
+            ulong expectedBytes = mulu(numElements, elemSize, overflow);
+            enforce!TensorReaderException(!overflow, "Tensor size overflow");
+            enforce!TensorReaderException(tensor.sizeBytes == expectedBytes,
+                "Tensor size does not match shape and dtype");
         }
         tensor.stride = stride;
         tensors ~= tensor;
@@ -113,6 +129,9 @@ class SafetensorsReader : AbstractTensorReader!StorageReader
         foreach (tensor; tensors)
             if (tensor.offsetStart + tensor.sizeBytes > size)
                 size = tensor.offsetStart + tensor.sizeBytes;
+        bool overflow = false;
+        addu(offset, size, overflow);
+        enforce!TensorReaderException(!overflow, "Tensor data offset overflow");
     }
 
     private ulong offset;
