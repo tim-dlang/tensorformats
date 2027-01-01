@@ -20,8 +20,37 @@ static assert(Half.sizeof == 2);
 // See https://arxiv.org/abs/2209.05433 "FP8 Formats for Deep Learning"
 alias F8E5M2 = CustomFloat!(2, 5, CustomFloatFlags.signed | CustomFloatFlags.storeNormalized | CustomFloatFlags.allowDenorm | CustomFloatFlags.infinity | CustomFloatFlags.nan, 15);
 static assert(F8E5M2.sizeof == 1);
-// TODO: F8E4M3 has a NAN value, but it is stored differently.
-alias F8E4M3 = CustomFloat!(3, 4, CustomFloatFlags.signed | CustomFloatFlags.storeNormalized | CustomFloatFlags.allowDenorm/* | CustomFloatFlags.nan*/, 7);
+
+private alias F8E4M3Base = CustomFloat!(3, 4, CustomFloatFlags.signed | CustomFloatFlags.storeNormalized | CustomFloatFlags.allowDenorm, 7);
+static assert(F8E4M3Base.sizeof == 1);
+
+struct F8E4M3
+{
+    union
+    {
+        ubyte raw = 0x7f;
+        F8E4M3Base base;
+    }
+
+    bool isNaN() const pure nothrow @nogc @safe
+    {
+        return (raw & 0x7f) == 0x7f;
+    }
+
+    T get(T)() const @trusted
+    if (is(typeof(F8E4M3Base.init.get!T)))
+    {
+        if (isNaN())
+            return (raw & 0x80) ? -T.nan : T.nan;
+        F8E4M3Base copy = base;
+        return copy.get!T;
+    }
+
+    string toString() const @safe
+    {
+        return text(get!float);
+    }
+}
 static assert(F8E4M3.sizeof == 1);
 
 struct ComplexHalf

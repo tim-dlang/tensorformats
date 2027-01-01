@@ -597,3 +597,30 @@ unittest
         checkTensorsVariants(filename, expected);
     }
 }
+
+unittest
+{
+    // E4M3FN: 0x7f and 0xff are NaN; exponent 0b1111 with mantissa 0..6 are finite (+/-256 .. +/-448)
+    enum header = `{"x":{"dtype":"F8_E4M3","shape":[6],"data_offsets":[0,6]}}`;
+    immutable ubyte[] payload = [0x78, 0xf8, 0x7e, 0xfe, 0x7f, 0xff];
+    const data = nativeToLittleEndian(cast(ulong) header.length)
+        ~ cast(const(ubyte)[]) header ~ payload;
+    auto reader = readTensors(new MemoryStorage(data));
+    assert(reader.readNextBuffer());
+    auto tensor = reader.tensorsInBuffer[0];
+    auto bytes = reader.read(6, ReadFlags.none);
+
+    assert(tensorGetElem!double(tensor, bytes, [0]) == 256);
+    assert(tensorGetElem!double(tensor, bytes, [1]) == -256);
+    assert(tensorGetElem!double(tensor, bytes, [2]) == 448);
+    assert(tensorGetElem!double(tensor, bytes, [3]) == -448);
+    assert(isNaN(tensorGetElem!double(tensor, bytes, [4])));
+    assert(isNaN(tensorGetElem!double(tensor, bytes, [5])));
+    assert(isNaN(tensorGetElem!float(tensor, bytes, [4])));
+    assert(isNaN(tensorGetElem!float(tensor, bytes, [5])));
+
+    assert(valueToString(ValueType.f8_e4m3, [ubyte(0x7e)]) == "448");
+    assert(valueToString(ValueType.f8_e4m3, [ubyte(0xfe)]) == "-448");
+    assert(valueToString(ValueType.f8_e4m3, [ubyte(0x7f)]) == "nan");
+    assert(valueToString(ValueType.f8_e4m3, [ubyte(0xff)]) == "-nan");
+}
