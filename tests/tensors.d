@@ -11,6 +11,7 @@ import tensorformats.safetensors;
 import tensorformats.storage;
 import tensorformats.tensorreader;
 import tensorformats.types;
+import tensorformats.utils : trustedCrc32;
 
 struct ExpectedTensor(T)
 {
@@ -575,4 +576,24 @@ unittest
     assertThrown!TensorReaderException(readTensors(new MemoryStorage(makeGguf([1UL << 32, 1UL << 32, 2UL], 24u, 0UL))));
     // offsetStart + sizeBytes overflows ulong
     assertThrown!TensorReaderException(readTensors(new MemoryStorage(makeGguf([1UL], 0u, ulong.max))));
+}
+
+unittest
+{
+    foreach (filename; ["tests/data/tensors/empty-tensors.safetensors",
+        "tests/data/tensors/empty-tensors.pt",
+        "tests/data/tensors/empty-tensors.gguf"])
+    {
+        ExpectedTensor!float[string] expected;
+        expected["empty1"] = ExpectedTensor!float(ValueType.float_, [0], []);
+        expected["empty2"] = ExpectedTensor!float(ValueType.float_, [2, 0, 3], []);
+        expected["empty3"] = ExpectedTensor!float(ValueType.float_, [0, 4, 5], []);
+        expected["empty4"] = ExpectedTensor!float(ValueType.float_, [6, 7, 0], []);
+        expected["full"] = ExpectedTensor!float(ValueType.float_, [2], [5, 6]);
+        expected["view1"] = ExpectedTensor!float(ValueType.float_, [0], []);
+        expected["view2"] = ExpectedTensor!float(ValueType.float_, [2, 0, 3], []);
+        expected["view3"] = ExpectedTensor!float(ValueType.float_, [0, 4, 5], []);
+        expected["view4"] = ExpectedTensor!float(ValueType.float_, [6, 7, 0], []);
+        checkTensorsVariants(filename, expected);
+    }
 }

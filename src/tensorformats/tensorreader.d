@@ -111,7 +111,7 @@ void tensorToString(ref Appender!string app, TensorInfo tensorInfo, const(ubyte)
             next.stride = next.stride[1 .. $];
             next.offsetStart += rowOffset;
             next.sizeBytes -= rowOffset;
-            tensorToString(app, next, data[cast(size_t) rowOffset .. $], extraIndent + 1);
+            tensorToString(app, next, rowOffset <= data.length ? data[cast(size_t) rowOffset .. $] : [], extraIndent + 1);
         }
         else
         {

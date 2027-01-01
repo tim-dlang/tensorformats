@@ -141,13 +141,17 @@ private void findTensors(ref PtStorage*[string] ptStorages, string name, Item* i
             tensor.stride ~= (cast(const(char)[]) c.data).to!size_t;
         }
         enforce!TensorReaderException(tensor.shape.length == tensor.stride.length);
-        tensor.sizeBytes = 1;
-        foreach (i; 0 .. tensor.shape.length)
+        if (tensor.shape.canFind(0))
         {
-            enforce!TensorReaderException(tensor.shape[i] > 0);
-            tensor.sizeBytes += (tensor.shape[i] - 1) * tensor.stride[i];
+            tensor.sizeBytes = 0;
         }
-        tensor.sizeBytes *= valueTypeSizeof(tensor.type);
+        else
+        {
+            tensor.sizeBytes = 1;
+            foreach (i; 0 .. tensor.shape.length)
+                tensor.sizeBytes += (tensor.shape[i] - 1) * tensor.stride[i];
+            tensor.sizeBytes *= valueTypeSizeof(tensor.type);
+        }
         enforce!TensorReaderException(tensor.offsetStart + tensor.sizeBytes <= storageEntry.size);
         storageEntry.tensors ~= tensor;
     }
